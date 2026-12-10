@@ -28,12 +28,18 @@ Optional environment:
 
 ## How CoinGecko API is used
 
-CoinGecko's onchain data (GeckoTerminal API) is the core of the agent:
+CoinGecko data is the core of the agent. With `COINGECKO_API_KEY` set
+(hackathon Analyst access), requests go to the CoinGecko Pro API;
+without a key, the public GeckoTerminal endpoints are used as fallback.
 
-- `GET /networks/solana/tokens/{address}` — price, FDV, market cap,
-  total DEX reserve, 24h volume, CoinGecko listing id.
-- `GET /networks/solana/tokens/{address}/pools` — per-pool reserve,
-  volume, price change, buy/sell counts, unique traders, pool age.
+- `GET pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens/{address}`
+  — price, FDV, market cap, total DEX reserve, 24h volume,
+  CoinGecko listing id.
+- `GET pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens/{address}/pools`
+  — per-pool reserve, volume, price change, buy/sell counts,
+  unique traders, pool age.
+- `GET pro-api.coingecko.com/api/v3/coins/{id}` — for listed tokens:
+  market-cap rank, categories, 7d/30d change, distance from ATH.
 
 The risk engine (`agent.mjs`) turns those figures into transparent,
 rule-based flags: liquidity depth, liquidity/FDV ratio, pool age,
@@ -52,6 +58,10 @@ the memo lists its sources.
 
 ## Screenshots
 
-_TODO before submission: 2–4 screenshots/GIFs of the web UI and CLI._
+![BONK memo — WATCH verdict](docs/screenshot-bonk.svg)
+
+![USDC memo — CALM verdict](docs/screenshot-usdc.svg)
+
+![CLI agent memo](docs/screenshot-cli.svg)
 
 Data by CoinGecko. Not financial advice.

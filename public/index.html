@@ -77,6 +77,8 @@ async function run(address, wallet) {
         <div class="stat"><span>FDV</span><b>${fmt(t.fdvUsd)}</b></div>
         <div class="stat"><span>DEX liquidity</span><b>${fmt(t.totalReserveUsd)}</b></div>
         <div class="stat"><span>24h volume</span><b>${fmt(t.volume24h)}</b></div>
+        ${t.coin ? `<div class="stat"><span>CoinGecko rank</span><b>#${t.coin.marketCapRank ?? "n/a"}</b></div>
+        <div class="stat"><span>7d / 30d</span><b>${t.coin.priceChange7dPct?.toFixed(1) ?? "n/a"}% / ${t.coin.priceChange30dPct?.toFixed(1) ?? "n/a"}%</b></div>` : ""}
         ${d.exposure ? `<div class="stat"><span>Your exposure</span><b>${fmt(d.exposure.usdValue)}</b></div>` : ""}
       </div>
       <h3>Why this verdict</h3>
@@ -95,6 +97,8 @@ async function run(address, wallet) {
 }
 $("#f").addEventListener("submit", (e) => { e.preventDefault(); run($("#address").value.trim(), $("#wallet").value.trim()); });
 document.querySelectorAll(".examples a").forEach((a) => a.addEventListener("click", () => { $("#address").value = a.dataset.a; run(a.dataset.a, ""); }));
+const preset = new URLSearchParams(location.search).get("address");
+if (preset) { $("#address").value = preset; run(preset, ""); }
 </script>
 </body>
 </html>

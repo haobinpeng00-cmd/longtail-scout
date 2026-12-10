@@ -1,17 +1,53 @@
 // LongTail Scout — due-diligence agent for Solana long-tail tokens.
-// Every figure in the memo comes from CoinGecko onchain data
-// (GeckoTerminal API, CoinGecko's onchain product) or Solana RPC.
-// Set COINGECKO_API_KEY to use your CoinGecko API plan key when available.
+// Every figure in the memo comes from CoinGecko data or Solana RPC.
+// With COINGECKO_API_KEY set (Analyst/Pro plan), onchain data comes from
+// CoinGecko's Pro API (/api/v3/onchain/...) and listed tokens are enriched
+// with CoinGecko coin market data. Without a key, the public GeckoTerminal
+// endpoints (CoinGecko's onchain product) are used as a fallback.
 
-const GT = "https://api.geckoterminal.com/api/v2";
+import { readFileSync } from "node:fs";
+
+// Minimal .env loader (KEY=value lines), never overriding real env vars.
+try {
+  for (const line of readFileSync(new URL("./.env", import.meta.url), "utf8").split("\n")) {
+    const m = line.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.+?)\s*$/);
+    if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
+  }
+} catch { /* no .env file — fine */ }
+
+const KEY = process.env.COINGECKO_API_KEY || null;
+const GT = KEY
+  ? "https://pro-api.coingecko.com/api/v3/onchain"
+  : "https://api.geckoterminal.com/api/v2";
 const RPC = process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com";
 
 async function gt(path) {
   const headers = { accept: "application/json" };
-  if (process.env.COINGECKO_API_KEY) headers["x-cg-pro-api-key"] = process.env.COINGECKO_API_KEY;
+  if (KEY) headers["x-cg-pro-api-key"] = KEY;
   const res = await fetch(GT + path, { headers });
   if (!res.ok) throw new Error(`CoinGecko onchain API ${res.status} for ${path}`);
   return res.json();
+}
+
+// CoinGecko coin page data for listed tokens (rank, categories, ATH distance).
+async function fetchCoin(coinId) {
+  if (!KEY || !coinId) return null;
+  try {
+    const res = await fetch(
+      `https://pro-api.coingecko.com/api/v3/coins/${coinId}?localization=false&tickers=false&market_data=true&community_data=false&developer_data=false`,
+      { headers: { accept: "application/json", "x-cg-pro-api-key": KEY } },
+    );
+    if (!res.ok) return null;
+    const c = await res.json();
+    return {
+      id: c.id,
+      marketCapRank: c.market_cap_rank ?? null,
+      categories: (c.categories || []).slice(0, 4),
+      athChangePct: c.market_data?.ath_change_percentage?.usd ?? null,
+      priceChange7dPct: c.market_data?.price_change_percentage_7d ?? null,
+      priceChange30dPct: c.market_data?.price_change_percentage_30d ?? null,
+    };
+  } catch { return null; }
 }
 
 const num = (v) => (v === null || v === undefined || v === "" ? null : Number(v));
@@ -39,7 +75,9 @@ export async function fetchToken(address) {
       createdAt: x.pool_created_at,
     };
   }).sort((p, q) => (q.reserveUsd || 0) - (p.reserveUsd || 0));
+  const coin = await fetchCoin(a.coingecko_coin_id);
   return {
+    coin,
     address,
     name: a.name,
     symbol: a.symbol,
@@ -113,8 +151,9 @@ export async function scout(address, wallet) {
   const risk = assessRisk(token);
   const exposure = wallet ? await walletExposure(wallet, address, token.priceUsd) : null;
   return { generatedAt: new Date().toISOString(), token, risk, exposure, sources: [
-    `CoinGecko onchain (GeckoTerminal): /networks/solana/tokens/${address}`,
-    `CoinGecko onchain (GeckoTerminal): /networks/solana/tokens/${address}/pools`,
+    `CoinGecko onchain API: /onchain/networks/solana/tokens/${address}`,
+    `CoinGecko onchain API: /onchain/networks/solana/tokens/${address}/pools`,
+    ...(token.coin ? [`CoinGecko API: /coins/${token.coin.id}`] : []),
     ...(wallet ? ["Solana RPC getTokenAccountsByOwner"] : []),
   ]};
 }
@@ -133,6 +172,7 @@ export function memoText(r) {
     `# ${t.name} (${t.symbol}) — LongTail Scout memo`,
     `Verdict: ${r.risk.verdict} (risk score ${r.risk.score}/100) · ${r.generatedAt}`,
     `Price $${fmt(t.priceUsd)} · FDV $${fmt(t.fdvUsd)} · Liquidity $${fmt(t.totalReserveUsd)} · 24h volume $${fmt(t.volume24h)}`,
+    ...(t.coin ? [`CoinGecko rank #${t.coin.marketCapRank ?? "n/a"} · 7d ${t.coin.priceChange7dPct?.toFixed(1) ?? "n/a"}% · 30d ${t.coin.priceChange30dPct?.toFixed(1) ?? "n/a"}% · from ATH ${t.coin.athChangePct?.toFixed(1) ?? "n/a"}%${t.coin.categories.length ? ` · ${t.coin.categories.join(", ")}` : ""}`] : []),
     "",
     "Why:",
     ...r.risk.flags.map((f) => `- [${f.level}] ${f.text}`),
