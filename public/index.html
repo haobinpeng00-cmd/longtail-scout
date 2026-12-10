@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LongTail Scout — Solana token due-diligence agent</title>
+<style>
+  :root { color-scheme: dark; --bg:#0b0f14; --card:#121922; --line:#22303f; --text:#e8eef4; --muted:#93a5b5; --accent:#8bd450; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: ui-sans-system, system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 860px; margin: 0 auto; padding: 40px 20px 64px; }
+  h1 { font-size: 34px; margin: 0 0 6px; } h1 span { color: var(--accent); }
+  .sub { color: var(--muted); margin: 0 0 28px; line-height: 1.55; }
+  form { display: grid; gap: 10px; }
+  input { width: 100%; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-size: 15px; }
+  button { padding: 14px; border: 0; border-radius: 12px; background: var(--accent); color: #0b1405; font-weight: 700; font-size: 16px; cursor: pointer; }
+  .examples { color: var(--muted); font-size: 13px; margin-top: 10px; }
+  .examples a { color: var(--accent); cursor: pointer; text-decoration: none; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 22px; margin-top: 22px; }
+  .verdict { display: inline-block; padding: 6px 14px; border-radius: 999px; font-weight: 800; letter-spacing: .04em; }
+  .CALM { background:#17351a; color:#8bd450; } .WATCH { background:#33300f; color:#e8d44d; }
+  .CAUTION { background:#3a270e; color:#f0a13c; } .AVOID { background:#3d1512; color:#ff7a6b; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); gap:14px; margin:18px 0; }
+  .stat b { display:block; font-size:20px; margin-top:2px; } .stat span { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.06em; }
+  li { margin: 8px 0; line-height: 1.5; }
+  table { width:100%; border-collapse: collapse; font-size:14px; }
+  td, th { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:600; }
+  .muted { color: var(--muted); font-size: 13px; line-height:1.6; }
+  .err { color:#ff7a6b; }
+</style>
+</head>
+<body>
+<main>
+  <h1>LongTail <span>Scout</span></h1>
+  <p class="sub">Paste any Solana token address. The agent pulls live CoinGecko onchain data —
+  price, FDV, DEX liquidity, pool age, trader concentration — and writes a due-diligence memo
+  where every claim cites the figure behind it. No vibes, no invented numbers.</p>
+  <form id="f">
+    <input id="address" placeholder="Solana token address, e.g. EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" required>
+    <input id="wallet" placeholder="Optional: your wallet address, to check your exposure">
+    <button id="btn">Scout this token</button>
+  </form>
+  <p class="examples">Try:
+    <a data-a="EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v">USDC</a> ·
+    <a data-a="So11111111111111111111111111111111111111112">Wrapped SOL</a> ·
+    <a data-a="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263">BONK</a>
+  </p>
+  <div id="out"></div>
+  <p class="muted" style="margin-top:36px">Data by CoinGecko (onchain / GeckoTerminal) and Solana RPC. Built for the
+  CoinGecko × Superteam “Long Tail” hackathon, AI Agents track. Not financial advice.</p>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const fmt = (n) => n == null || isNaN(n) ? "n/a" :
+  Math.abs(n) >= 1e9 ? "$" + (n/1e9).toFixed(2) + "B" :
+  Math.abs(n) >= 1e6 ? "$" + (n/1e6).toFixed(2) + "M" :
+  Math.abs(n) >= 1e3 ? "$" + (n/1e3).toFixed(1) + "K" : "$" + n.toFixed(n < 1 ? 6 : 2);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+async function run(address, wallet) {
+  $("#btn").textContent = "Scouting…";
+  $("#out").innerHTML = "";
+  try {
+    const q = new URLSearchParams({ address, ...(wallet ? { wallet } : {}) });
+    const r = await fetch("/api/scout?" + q);
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || "Request failed");
+    const t = d.token;
+    $("#out").innerHTML = `
+    <section class="card">
+      <span class="verdict ${d.risk.verdict}">${d.risk.verdict} · risk ${d.risk.score}/100</span>
+      <h2 style="margin:14px 0 0">${esc(t.name)} (${esc(t.symbol)})</h2>
+      <p class="muted">${esc(t.address)}</p>
+      <div class="grid">
+        <div class="stat"><span>Price</span><b>${fmt(t.priceUsd)}</b></div>
+        <div class="stat"><span>FDV</span><b>${fmt(t.fdvUsd)}</b></div>
+        <div class="stat"><span>DEX liquidity</span><b>${fmt(t.totalReserveUsd)}</b></div>
+        <div class="stat"><span>24h volume</span><b>${fmt(t.volume24h)}</b></div>
+        ${d.exposure ? `<div class="stat"><span>Your exposure</span><b>${fmt(d.exposure.usdValue)}</b></div>` : ""}
+      </div>
+      <h3>Why this verdict</h3>
+      <ul>${d.risk.flags.map((f) => `<li><b>[${esc(f.level)}]</b> ${esc(f.text)}</li>`).join("")}</ul>
+      <h3>Deepest pools</h3>
+      <table><tr><th>Pool</th><th>DEX</th><th>Reserve</th><th>24h vol</th><th>24h</th></tr>
+      ${t.pools.slice(0,5).map((p) => `<tr><td>${esc(p.name)}</td><td>${esc(p.dex)}</td><td>${fmt(p.reserveUsd)}</td><td>${fmt(p.volume24h)}</td><td>${p.priceChange24h ?? "n/a"}%</td></tr>`).join("")}
+      </table>
+      <p class="muted">Sources: ${d.sources.map(esc).join(" · ")}<br>Generated ${esc(d.generatedAt)}. Data by CoinGecko.</p>
+    </section>`;
+  } catch (e) {
+    $("#out").innerHTML = `<section class="card err">${esc(e.message)}</section>`;
+  } finally {
+    $("#btn").textContent = "Scout this token";
+  }
+}
+$("#f").addEventListener("submit", (e) => { e.preventDefault(); run($("#address").value.trim(), $("#wallet").value.trim()); });
+document.querySelectorAll(".examples a").forEach((a) => a.addEventListener("click", () => { $("#address").value = a.dataset.a; run(a.dataset.a, ""); }));
+</script>
+</body>
+</html>

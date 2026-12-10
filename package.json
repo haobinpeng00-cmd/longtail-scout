@@ -1,0 +1,1 @@
+{"description":"An AI due-diligence agent for Solana long-tail tokens, grounded in CoinGecko onchain data.","engines":{"node":">=18"},"name":"longtail-scout","private":true,"scripts":{"scout":"node scout.mjs","start":"node server.mjs"},"type":"module","version":"0.1.0"}
